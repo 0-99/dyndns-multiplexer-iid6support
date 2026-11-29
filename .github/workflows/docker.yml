@@ -11,8 +11,8 @@ on:
 # Event and ref keep release runs independent of main pushes.
 concurrency:
   # Auto-merge dispatches share the push quiet period and cancellation group.
-  group: docker-publish-${{ github.event_name == 'release' && 'release' || 'push' }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name != 'release' }}
+  group: docker-publish-${{ github.event_name == 'workflow_dispatch' && 'push' || github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'push' || github.event_name == 'workflow_dispatch' }}
 
 permissions:
   contents: read
@@ -54,7 +54,7 @@ jobs:
           images: ${{ env.DOCKER_IMAGE }}
           # Tag releases as before, including the metadata action's automatic latest tag.
           tags: |
-            type=raw,value=edge,enable=${{ github.event_name != 'release' }}
+            type=raw,value=edge,enable=${{ github.event_name == 'push' || github.event_name == 'workflow_dispatch' }}
             type=ref,event=tag,enable=${{ github.event_name == 'release' }}
 
       - name: Set up QEMU
@@ -64,7 +64,7 @@ jobs:
         uses: docker/setup-buildx-action@v3
 
       - name: Confirm main has not advanced during testing
-        if: github.event_name != 'release'
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
         shell: bash
         run: |
           set -euo pipefail

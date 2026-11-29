@@ -1,3 +1,23 @@
+# Automatically squash-merge Dependabot's minor and patch updates to the Go and
+# Alpine base images after the Go tests and Docker smoke-test matrix pass.
+#
+# Trust boundary: GitHub runs this workflow from the default branch. The merge
+# job uses GitHub API data only. It never checks out PR code or uses PR artifacts.
+# A PR must originate in this repository, target main, and be current with main.
+# Every introduced commit must be authored by Dependabot and signed by GitHub.
+# The complete diff may only change the existing image versions in Dockerfile.
+# This excludes fork PRs, foreign commits added to a bot PR, and workflow edits.
+# GitHub enforces branch protection and the exact tested PR SHA at merge time.
+#
+# Keep this workflow and docker-checks.yml protected through review on main.
+# Docker PR checks is the aggregate CI job. The platform matrix is defined in
+# docker-checks.yml and can change without editing this workflow.
+# Passing tests and a verified bot commit do not establish upstream image safety.
+# A merge with GITHUB_TOKEN does not trigger push CI, so dispatch docker.yml on main.
+#
+# GitHub's Dependabot automation example:
+# https://docs.github.com/en/code-security/tutorials/secure-your-dependencies/automate-dependabot-with-actions
+
 name: Merge Dependabot base image updates
 
 on:
@@ -163,21 +183,16 @@ jobs:
           )):
               skip("Only minor and patch upgrades of the existing base images are eligible.")
 
-          # A workflow can conclude successfully with skipped jobs. Require the Go
-          # integration test and every platform smoke test to have actually passed.
-          # These are the job display names and matrix platforms in docker-checks.yml.
-          # Update this list when that workflow renames a job or changes its matrix.
-          required_jobs = {"Test DynDNS requests"} | {
-              f"Smoke-test Docker image ({platform})" for platform in (
-                  "linux/amd64", "linux/arm64", "linux/ppc64le", "linux/s390x", "linux/arm/v7"
-              )
-          }
-          jobs = api(f"actions/runs/{run['id']}/attempts/{run['run_attempt']}/jobs", per_page=100)
-          check_jobs = [job for job in jobs["jobs"] if job["name"] in required_jobs]
-          if (jobs["total_count"] > len(jobs["jobs"]) or len(check_jobs) != len(required_jobs)
-              or {job["name"] for job in check_jobs} != required_jobs
-              or any(job["conclusion"] != "success" for job in check_jobs)):
-              skip("The Go integration test and all five Docker smoke tests must pass.")
+          # A successful run may contain skipped jobs. Require the explicit
+          # aggregate from this exact attempt, including when jobs are paginated.
+          checks_path = f"actions/runs/{run['id']}/attempts/{run['run_attempt']}/jobs"
+          check_results = subprocess.check_output([
+              "gh", "api", "--method", "GET", "--paginate",
+              f"repos/{repo}/{checks_path}", "--raw-field", "per_page=100",
+              "--jq", '.jobs[] | select(.name == "Docker PR checks") | .conclusion',
+          ], text=True).splitlines()
+          if check_results != ["success"]:
+              skip("The Docker PR checks job must pass.")
 
           with Path(os.environ["GITHUB_OUTPUT"]).open("a") as output:
               print(f"number={pr['number']}", f"head={head}", f"base={base}", sep="\n", file=output)

@@ -110,3 +110,23 @@ jobs:
           docker inspect --format '{{json .State}}' "$container"
           docker logs "$container"
           exit 1
+
+  pr_checks:
+    # Keep this name in sync with dependabot-auto-merge.yml. GitHub waits for
+    # every job in the smoke-test matrix, independently of the platform count.
+    name: Docker PR checks
+    needs: [go_test, smoke_test]
+    if: ${{ always() && github.event_name == 'pull_request' }}
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Require successful Go and Docker tests
+        env:
+          GO_RESULT: ${{ needs.go_test.result }}
+          SMOKE_RESULT: ${{ needs.smoke_test.result }}
+        shell: bash
+        run: |
+          if [[ "$GO_RESULT" != 'success' || "$SMOKE_RESULT" != 'success' ]]; then
+            echo "::error::Expected successful Go and Docker tests (Go: $GO_RESULT, Docker: $SMOKE_RESULT)."
+            exit 1
+          fi
