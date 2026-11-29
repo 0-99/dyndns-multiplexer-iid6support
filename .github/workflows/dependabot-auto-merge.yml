@@ -89,38 +89,54 @@ jobs:
               skip("The open PR does not match the Dependabot workflow run.")
 
           base = api("branches/main")["commit"]["sha"]
-          commit = api(f"commits/{head}")
-          # Requiring main as the only parent excludes extra commits and work based
-          # on an older main. The author is checked on the exact tested commit.
-          if ([parent["sha"] for parent in commit["parents"]] != [base]
-              or (commit["author"] or {}).get("id") != dependabot_id):
-              skip("The tested commit is not a Dependabot update directly on main.")
+          # Compare fixed SHAs so a push during verification cannot change which
+          # commits or files are checked. Collect every page, even for large PRs.
+          pages = json.loads(subprocess.check_output([
+              "gh", "api", "--method", "GET", "--paginate", "--slurp",
+              f"repos/{repo}/compare/{base}...{head}", "--raw-field", "per_page=100",
+          ]))
+          comparison = pages[0]
+          if (comparison["status"] != "ahead"
+              or comparison["merge_base_commit"]["sha"] != base):
+              skip("The tested PR commit is not based on the current main.")
 
-          if [(item["filename"], item["status"]) for item in commit["files"]] != [
+          commits = [commit for page in pages for commit in page["commits"]]
+          commit_shas = {commit["sha"] for commit in commits}
+          if (len(commit_shas) != len(commits) or len(commits) != comparison["ahead_by"]
+              or head not in commit_shas):
+              skip("GitHub did not return the complete set of commits for the tested PR.")
+
+          # GitHub returns the file list for the entire comparison on the first page.
+          if [(item["filename"], item["status"]) for item in comparison["files"]] != [
               ("Dockerfile", "modified")
           ]:
               skip("Only changes to the existing Dockerfile are eligible.")
 
           # A valid signature can come from a contributor's key. Use GitHub's
-          # documented signing-key flag to verify that GitHub signed the commit.
+          # documented signing-key flag to verify that GitHub signed each commit.
           signature_query = """
-          query($owner: String!, $name: String!, $head: GitObjectID!) {
+          query($owner: String!, $name: String!, $sha: GitObjectID!) {
             repository(owner: $owner, name: $name) {
-              object(oid: $head) {
+              object(oid: $sha) {
                 ... on Commit { signature { isValid wasSignedByGitHub } }
               }
             }
           }
           """
-          signing_result = json.loads(subprocess.check_output([
-              "gh", "api", "graphql", "--raw-field", f"query={signature_query}",
-              "--raw-field", f"owner={owner}", "--raw-field", f"name={name}",
-              "--raw-field", f"head={head}",
-          ]))
-          signed_commit = signing_result["data"]["repository"]["object"] or {}
-          signature = signed_commit.get("signature") or {}
-          if not (signature.get("isValid") and signature.get("wasSignedByGitHub")):
-              skip("The tested commit does not have a verified GitHub signature.")
+          for commit in commits:
+              sha = commit["sha"]
+              if (commit["author"] or {}).get("id") != dependabot_id:
+                  skip(f"Commit {sha} was not authored by Dependabot.")
+
+              signing_result = json.loads(subprocess.check_output([
+                  "gh", "api", "graphql", "--raw-field", f"query={signature_query}",
+                  "--raw-field", f"owner={owner}", "--raw-field", f"name={name}",
+                  "--raw-field", f"sha={sha}",
+              ]))
+              signed_commit = signing_result["data"]["repository"]["object"] or {}
+              signature = signed_commit.get("signature") or {}
+              if not (signature.get("isValid") and signature.get("wasSignedByGitHub")):
+                  skip(f"Commit {sha} does not have a verified GitHub signature.")
 
           def dockerfile_at(sha):
               return base64.b64decode(api("contents/Dockerfile", ref=sha)["content"])
