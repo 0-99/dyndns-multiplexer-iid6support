@@ -4,8 +4,17 @@ updates:
     directory: /
     schedule:
       interval: daily
+    groups:
+      docker-base-images:
+        patterns:
+          - "*"
 
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: weekly
+    groups:
+      # Review the Docker build and release tooling together, including major updates.
+      docker-actions:
+        patterns:
+          - "docker/*"
