@@ -1,30 +1,35 @@
-# https://docs.github.com/en/actions/tutorials/publish-packages/publish-docker-images
-# https://docs.docker.com/build/ci/github-actions/multi-platform/
-
-# This workflow uses actions that are not certified by GitHub.
-# They are provided by a third-party and are governed by
-# separate terms of service, privacy policy, and support
-# documentation.
-
-# GitHub recommends pinning actions to a commit SHA.
-# To get a newer version, you will need to update the SHA.
-# You can also reference a tag or branch, but the action may change without warning.
-
 name: Publish Docker image
 
 on:
+  push:
+    branches: [main]
   release:
     types: [published]
+
+# A newer main push cancels the old run and starts a fresh quiet period.
+# Event and ref keep release runs independent of main pushes.
+concurrency:
+  group: docker-publish-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'push' }}
+
+permissions:
+  contents: read
 
 env:
   DOCKER_IMAGE: 0to99/dyndns-multiplexer-iid6support
 
 jobs:
+  test_image:
+    name: Test Docker image
+    uses: ./.github/workflows/docker-checks.yml
+
   push_to_registry:
     name: Push Docker image to Docker Hub
+    needs: test_image
+    # An outdated main commit can exit the shared workflow without running tests.
+    if: needs.test_image.outputs.run_tests == 'true'
     runs-on: ubuntu-latest
     permissions:
-      packages: write
       contents: read
       attestations: write
       id-token: write
@@ -38,11 +43,15 @@ jobs:
           username: ${{ secrets.DOCKER_USERNAME }}
           password: ${{ secrets.DOCKER_PASSWORD }}
 
-      - name: Extract metadata (tags, labels) for Docker
+      - name: Extract Docker metadata
         id: meta
         uses: docker/metadata-action@9ec57ed1fcdbf14dcef7dfbe97b2010124a938b7
         with:
           images: ${{ env.DOCKER_IMAGE }}
+          # Tag releases as before, including the metadata action's automatic latest tag.
+          tags: |
+            type=raw,value=edge,enable=${{ github.event_name == 'push' }}
+            type=ref,event=tag,enable=${{ github.event_name == 'release' }}
 
       - name: Set up QEMU
         uses: docker/setup-qemu-action@v3
@@ -50,12 +59,22 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
 
+      - name: Confirm main has not advanced during testing
+        if: github.event_name == 'push'
+        shell: bash
+        run: |
+          set -euo pipefail
+          head_sha=$(git ls-remote origin refs/heads/main | cut -f1)
+          if [[ "$head_sha" != "$GITHUB_SHA" ]]; then
+            echo "::error::main advanced to $head_sha while testing $GITHUB_SHA"
+            exit 1
+          fi
+
       - name: Build and push Docker image
         id: push
         uses: docker/build-push-action@3b5e8027fcad23fda98b2e3ac259d8d67585f671
         with:
           context: .
-          file: ./Dockerfile
           platforms: linux/amd64,linux/arm64,linux/ppc64le,linux/s390x,linux/arm/v7
           push: true
           tags: ${{ steps.meta.outputs.tags }}
