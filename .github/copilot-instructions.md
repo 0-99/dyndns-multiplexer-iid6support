@@ -32,7 +32,7 @@ This Go project is a self-hosted DynDNS multiplexer for routers like FritzBox. I
 - If `LOG_VERBOSE` is enabled, all response headers are logged.
 
 ## Development Notes
-- All logic is in `main.go`
+- The DynDNS entry point and provider handling are in `main.go`. Optional webhook delivery and event formatting are in `notifications.go`.
 - Only standard Go tools required (`go run`, `go mod tidy`)
 - Always check for consistency and security when changing provider handling, query parsing, or logging
 - New provider fields must be added to the `Provider` struct and considered during JSON unmarshalling

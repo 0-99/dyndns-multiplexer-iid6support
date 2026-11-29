@@ -18,6 +18,7 @@ This project takes a different approach: it does not use PULL, but acts as a sel
 - Access control via environment variables
 - Sensitive data masked in logs
 - DynDNS v2 protocol status/severity mapping
+- Optional [webhook notifications](#webhook-notifications) with one summary per update
 - Example integration with FritzBox and similar routers
 
 ## Quickstart
@@ -114,10 +115,51 @@ Published releases are available as `latest` and by version. Set `image: 0to99/d
 - `PROVIDERS`: JSON array of [provider configs](#example-provider-configuration)
 - `LOG_VERBOSE`: Enables verbose logging (optional, default: false). *Use with caution. Sensitive information may be logged if this is **true**.*
 
+## Webhook notifications
+
+Set `NOTIFICATION_WEBHOOK_URL` to enable notifications. After an authenticated, valid update, the multiplexer evaluates the results of all providers together and sends at most one JSON `POST` to that URL.
+
+| Environment variable | Description |
+|----------------------|-------------|
+| `NOTIFICATION_WEBHOOK_URL` | Full HTTP(S) destination URL, including the endpoint path. Omit it to disable notifications. |
+| `NOTIFICATION_LEVEL` | Minimum level to send: `debug`, `info` (default), or `error`. |
+| `NOTIFICATION_WEBHOOK_HEADERS` | Optional JSON object of HTTP header names and string values. Content-Type defaults to `application/json`. |
+| `NOTIFICATION_WEBHOOK_BODY_TEMPLATE` | Optional Go text template for the JSON request body. When omitted, the webhook sends the complete event as JSON. |
+
+| Level | Update result |
+|-------|---------------|
+| `error` | At least one provider failed, including a partial failure. |
+| `info` | At least one provider confirmed a change (`good`) and every provider succeeded. |
+| `debug` | All providers returned `nochg` or `ok`, so none confirmed a change. |
+
+The configured level also includes every higher level. Each event contains the results of **all** providers. The result comes from the current request, so a repeated failure can produce a new notification on each call.
+
+The default JSON contains `type` (`dyndns.update`), `level`, `title`, `message`, and `providers`. Each provider result contains a one-based `index`, the configured `domain` when present, the matched DynDNS `status`, and an optional `error` with a short reason such as an HTTP failure. For a successful `good` reply, the result also includes any valid `ipv4` and `ipv6` addresses sent through the provider's placeholders, including IPv6 addresses derived from an IID. The provider's reply confirms that an update changed something but does not identify which address changed. Provider credentials, raw replies, and update URLs are excluded.
+
+Delivery runs in the background with a bounded in-memory queue and a five-second HTTP timeout. Delivery failures and dropped events are logged. Events are sent on a best-effort basis without application-level retries or persistence. Invalid webhook configuration disables notifications and is logged while the DynDNS endpoints continue to operate.
+
+### Gotify example
+
+Create an application in Gotify and supply its application token as `DYNDNS_GOTIFY_TOKEN` in your Compose environment. Add these entries to the DynDNS service's existing `environment` block:
+
+```yaml
+environment:
+  NOTIFICATION_WEBHOOK_URL: https://gotify.example.com/message
+  NOTIFICATION_LEVEL: info
+  NOTIFICATION_WEBHOOK_HEADERS: >-
+    {"X-Gotify-Key":"${DYNDNS_GOTIFY_TOKEN}"}
+  NOTIFICATION_WEBHOOK_BODY_TEMPLATE: |
+    {
+      "title": {{ json .Title }},
+      "message": {{ json .Message }},
+      "priority": {{ if eq .Level "error" }}8{{ else }}5{{ end }}
+    }
+```
+
+In a template, use `.Type`, `.Level`, `.Title`, `.Message`, and `.Providers` to access event fields. The `json` helper encodes its argument as a JSON value, including surrounding quotes and escaping for strings. Use it directly as shown above. See the [Gotify push message documentation](https://gotify.net/docs/pushmsg) for details about the application token and endpoint.
+
 ## Development
-- All logic is in `main.go`
-- Only standard Go tools required (`go run`, `go mod tidy`)
-- From `src/go`, run `go test -count=1 ./...` to rebuild and exercise the executable against local provider stubs.
+- From `src/go`, use `go run .` to start the application, or `go test -count=1 ./...` to build and exercise it against local provider and webhook stubs.
 
 ## Requirements for IPv6 IID (Interface Identifier)
 To use custom IPv6 addresses for a client, the IID (Interface Identifier) must be **stable** and predictable.

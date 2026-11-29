@@ -99,6 +99,7 @@ func TestDynDNSUpdate(t *testing.T) {
 				"USER_PASSWORD=" + routerPassword,
 				"USER_DOMAIN_NAME=router.example",
 				"LOG_VERBOSE=false",
+				"NOTIFICATION_WEBHOOK_URL=",
 				"PROVIDERS=" + string(providers),
 			})
 			if status, _, body := get(t, client, baseURL+"/health"); status != http.StatusOK || body != "OK\n" {
