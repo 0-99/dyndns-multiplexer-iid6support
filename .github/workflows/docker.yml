@@ -7,7 +7,8 @@ on:
   release:
     types: [published]
 
-# Superseded main and PR runs can stop without interrupting a release.
+# A newer main push cancels the old run and starts a fresh quiet period.
+# Event and ref keep pull requests and releases in separate groups.
 concurrency:
   group: docker-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name != 'release' }}
@@ -19,8 +20,38 @@ env:
   DOCKER_IMAGE: 0to99/dyndns-multiplexer-iid6support
 
 jobs:
+  wait_for_main:
+    name: Wait for a quiet main branch
+    runs-on: ubuntu-latest
+    outputs:
+      run_tests: ${{ steps.current.outputs.run_tests }}
+    steps:
+      - name: Wait 10 minutes after a main push
+        if: github.event_name == 'push'
+        run: sleep 600
+
+      - name: Check whether this is still the latest main commit
+        id: current
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Pull requests and releases can run their tests immediately.
+          if [[ "$GITHUB_EVENT_NAME" == "push" ]]; then
+            head_sha=$(gh api "repos/${GITHUB_REPOSITORY}/branches/main" --jq '.commit.sha')
+            if [[ "$head_sha" != "$GITHUB_SHA" ]]; then
+              echo "main advanced to $head_sha; skipping $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
+              echo "run_tests=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          fi
+          echo "run_tests=true" >> "$GITHUB_OUTPUT"
+
   go_test:
     name: Test DynDNS requests
+    needs: wait_for_main
+    if: needs.wait_for_main.outputs.run_tests == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -34,6 +65,8 @@ jobs:
 
   smoke_test:
     name: Smoke-test Docker image (${{ matrix.platform }})
+    needs: wait_for_main
+    if: needs.wait_for_main.outputs.run_tests == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
