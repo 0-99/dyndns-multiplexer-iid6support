@@ -58,7 +58,11 @@ jobs:
           cache: false
       - name: Run Go tests
         working-directory: src/go
-        run: go test -race ./...
+        env:
+          # Instrument the application built by the integration tests as well.
+          GOFLAGS: -race
+        # The integration tests build the executable as a subprocess.
+        run: go test -count=1 ./...
 
   smoke_test:
     name: Smoke-test Docker image (${{ matrix.platform }})

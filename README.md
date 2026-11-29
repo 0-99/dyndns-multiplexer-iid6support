@@ -107,6 +107,7 @@ See [examples/docker-compose.yml](examples/docker-compose.yml) for a full config
 Published releases are available as `latest` and by version. Set `image: 0to99/dyndns-multiplexer-iid6support:edge` in your Compose file to try the most recent `main` build that passed the Go and Docker smoke tests. The `edge` tag moves as new builds pass.
 
 ## Environment Variables
+- `DYNDNS_LISTEN_ADDR`: HTTP listen address (optional, default `:8080`). Use `127.0.0.1:0` to bind to loopback on an OS-assigned port.
 - `USER_NAME`: Username for incoming requests (optional, default `user`)
 - `USER_PASSWORD`: Password for incoming requests (required)
 - `USER_DOMAIN_NAME`: Domain for incoming requests (optional, default `dyndns.multiplexer.internal`)
@@ -116,6 +117,7 @@ Published releases are available as `latest` and by version. Set `image: 0to99/d
 ## Development
 - All logic is in `main.go`
 - Only standard Go tools required (`go run`, `go mod tidy`)
+- From `src/go`, run `go test -count=1 ./...` to rebuild and exercise the executable against local provider stubs.
 
 ## Requirements for IPv6 IID (Interface Identifier)
 To use custom IPv6 addresses for a client, the IID (Interface Identifier) must be **stable** and predictable.

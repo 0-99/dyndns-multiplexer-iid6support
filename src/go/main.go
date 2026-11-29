@@ -130,9 +130,17 @@ func main() {
 	http.HandleFunc("/health", healthEndpoint)
 	http.HandleFunc("/update", dyndnsHandler)
 
-	port := "8080"
-	log.Printf("app started on :%s\n", port)
-	log.Fatal(http.ListenAndServe(":"+port, nil))
+	address := os.Getenv("DYNDNS_LISTEN_ADDR")
+	if address == "" {
+		address = ":8080"
+	}
+	listener, err := net.Listen("tcp", address)
+	if err != nil {
+		log.Fatal(err)
+	}
+	// Report the bound address so callers can discover an OS-assigned port.
+	log.Printf("app started on %s\n", listener.Addr())
+	log.Fatal(http.Serve(listener, nil))
 }
 
 // endregion
