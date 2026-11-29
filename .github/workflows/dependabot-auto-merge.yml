@@ -2,6 +2,7 @@ name: Merge Dependabot base image updates
 
 on:
   workflow_run:
+    # Match the top-level name in docker-checks.yml. The verify step also checks its path.
     workflows: [Test Docker image]
     types: [completed]
 
@@ -10,6 +11,9 @@ permissions: {}
 jobs:
   verify:
     name: Verify Dependabot PR and Docker checks
+    # Limit automatic merges and publishing to this repository, including when the
+    # workflow is copied unchanged to a fork. The run's
+    # original actor must be GitHub's dependabot[bot] account (REST user ID 49699333).
     if: >-
       github.repository == '0-99/dyndns-multiplexer-iid6support' &&
       github.event.workflow_run.event == 'pull_request' &&
@@ -44,7 +48,11 @@ jobs:
           import sys
           from pathlib import Path
 
+          # GitHub REST user IDs. dependabot[bot] opens the PR and authors the update.
+          # Keep its ID in sync with the workflow-run actor filter above.
           dependabot_id = 49699333
+          # GitHub records web-flow as the committer on these GitHub-signed commits.
+          # The verification field below checks the signature separately.
           web_flow_id = 19864447
           repo = os.environ["GITHUB_REPOSITORY"]
           event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text())
@@ -60,15 +68,19 @@ jobs:
               print(message)
               sys.exit(0)
 
+          # workflow_run matches by display name. Confirm the exact workflow file too.
           if run["path"] != ".github/workflows/docker-checks.yml":
               skip("Only the repository Docker test workflow can authorize a merge.")
 
           branch = run["head_branch"]
           head = run["head_sha"]
+          # Dependabot uses this prefix for the docker ecosystem in dependabot.yml.
+          # The PR and commit account checks below establish provenance.
           if not branch.startswith("dependabot/docker/"):
               skip("Only Docker base image updates are eligible.")
 
           owner = repo.split("/")[0]
+          # main is the only merge target. The publishing workflow also runs from main.
           candidates = api("pulls", state="open", head=f"{owner}:{branch}", base="main")
           if len(candidates) != 1:
               skip("The tested branch does not identify a single open PR into main.")
@@ -123,6 +135,8 @@ jobs:
 
           # A workflow can conclude successfully with skipped jobs. Require the Go
           # integration test and every platform smoke test to have actually passed.
+          # These are the job display names and matrix platforms in docker-checks.yml.
+          # Update this list when that workflow renames a job or changes its matrix.
           required_jobs = {"Test DynDNS requests"} | {
               f"Smoke-test Docker image ({platform})" for platform in (
                   "linux/amd64", "linux/arm64", "linux/ppc64le", "linux/s390x", "linux/arm/v7"
@@ -170,5 +184,5 @@ jobs:
             --raw-field "sha=$PR_HEAD" --raw-field merge_method=squash | jq -e '.merged == true'
 
           # Merges using GITHUB_TOKEN do not trigger push workflows. Dispatch the
-          # regular publishing workflow on main so it reruns the usual release checks.
+          # publishing workflow on main to reuse the quiet period and stale-commit checks.
           gh workflow run docker.yml --repo "$GITHUB_REPOSITORY" --ref main
