@@ -28,11 +28,11 @@ func TestDynDNSUpdate(t *testing.T) {
 			name:     "DDNSS",
 			uri:      "http://%s/upd.php?user=<username>&pwd=<passwd>&host=<domain>&ip=<ipaddr>&ip6=<ip6addr>",
 			path:     "/upd.php",
-			username: "test user",
-			password: "test+password",
+			username: "test user",     // Fictional DDNSS username for the local stub.
+			password: "test+password", // Fictional DDNSS password for the local stub.
 			wantQuery: url.Values{
-				"user": {"test user"},
-				"pwd":  {"test+password"},
+				"user": {"test user"},     // Expected fictional DDNSS username.
+				"pwd":  {"test+password"}, // Expected fictional DDNSS password.
 				"host": {"host.example"},
 				"ip":   {"192.0.2.42"},
 				"ip6":  {"2001:db8:1:2::cafe"},
@@ -45,8 +45,8 @@ func TestDynDNSUpdate(t *testing.T) {
 			name:     "STRATO",
 			uri:      "http://<username>:<passwd>@%s/nic/update?hostname=<domain>&myip=<ipaddr>,<ip6addr>",
 			path:     "/nic/update",
-			username: "account.example",
-			password: "test+password@strato",
+			username: "account.example",      // Fictional STRATO username for the local stub.
+			password: "test+password@strato", // Fictional STRATO password for the local stub.
 			wantQuery: url.Values{
 				"hostname": {"host.example"},
 				"myip":     {"192.0.2.42,2001:db8:1:2::cafe"},
@@ -80,8 +80,8 @@ func TestDynDNSUpdate(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			t.Setenv("USER_NAME", "router")
-			t.Setenv("USER_PASSWORD", "router-password")
+			t.Setenv("USER_NAME", "router")              // Fictional router username for this test.
+			t.Setenv("USER_PASSWORD", "router-password") // Fictional router password for this test.
 			t.Setenv("USER_DOMAIN_NAME", "router.example")
 			t.Setenv("LOG_VERBOSE", "false")
 			t.Setenv("PROVIDERS", string(providers))
@@ -95,8 +95,8 @@ func TestDynDNSUpdate(t *testing.T) {
 			}
 
 			query := url.Values{
-				"username":     {"router"},
-				"passwd":       {"wrong-password"},
+				"username":     {"router"},         // Fictional router username.
+				"passwd":       {"wrong-password"}, // Intentionally incorrect fictional password.
 				"domain":       {"router.example"},
 				"ipaddr":       {"192.0.2.42"},
 				"ip6addr":      {"2001:db8:1:2::1"},
@@ -113,7 +113,7 @@ func TestDynDNSUpdate(t *testing.T) {
 			default:
 			}
 
-			query.Set("passwd", "router-password")
+			query.Set("passwd", "router-password") // Use the configured fictional router password.
 			response = httptest.NewRecorder()
 			dyndnsHandler(response, httptest.NewRequest(http.MethodGet, "/update?"+query.Encode(), nil))
 			const wantResult = "good 192.0.2.42 2001:db8:1:2::1"

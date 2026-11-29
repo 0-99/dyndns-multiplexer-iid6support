@@ -90,6 +90,7 @@ jobs:
         run: |
           set -euo pipefail
           # Override the timing so Docker runs the image's daily health check now.
+          # USER_PASSWORD below is a fictional value for this isolated test container.
           container=$(docker run --detach --network none \
             --health-interval=1s --health-start-period=0s --health-retries=30 \
             --env USER_PASSWORD=smoke-test \
