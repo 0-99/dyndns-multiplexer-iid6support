@@ -1,5 +1,5 @@
 # Build-Stage
-FROM golang:1.25.1-alpine AS builder
+FROM golang:1.27.4-alpine AS builder
 WORKDIR /app
 # Docker BuildKit Caching for Go modules (gomod-cache) and build (gocache), see https://medium.com/@marcin.niemira/optimise-docker-build-for-go-c03d6eb8b4b
 ENV GOCACHE=/go-cache
