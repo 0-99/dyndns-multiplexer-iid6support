@@ -56,6 +56,10 @@ jobs:
         with:
           go-version-file: src/go/go.mod
           cache: false
+      - name: Run go vet
+        working-directory: src/go
+        # Run the default vet checks beyond the subset enabled by go test.
+        run: go vet ./...
       - name: Run Go tests
         working-directory: src/go
         env:
