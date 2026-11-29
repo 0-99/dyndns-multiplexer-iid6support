@@ -11,14 +11,13 @@ permissions: {}
 jobs:
   verify:
     name: Verify Dependabot PR and Docker checks
-    # Limit automatic merges and publishing to this repository, including when the
-    # workflow is copied unchanged to a fork. The run's
-    # original actor must be GitHub's dependabot[bot] account (REST user ID 49699333).
+    # Limit automatic merges and publishing to this repository. The actor login
+    # filters completed runs early. The verification step checks PR and commit ownership.
     if: >-
       github.repository == '0-99/dyndns-multiplexer-iid6support' &&
       github.event.workflow_run.event == 'pull_request' &&
       github.event.workflow_run.conclusion == 'success' &&
-      github.event.workflow_run.actor.id == 49699333 &&
+      github.event.workflow_run.actor.login == 'dependabot[bot]' &&
       github.event.workflow_run.head_repository.id == github.event.repository.id
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -48,13 +47,10 @@ jobs:
           import sys
           from pathlib import Path
 
-          # GitHub REST user IDs. dependabot[bot] opens the PR and authors the update.
-          # Keep its ID in sync with the workflow-run actor filter above.
+          # GitHub.com REST account ID for dependabot[bot], the expected PR and commit author.
           dependabot_id = 49699333
-          # GitHub records web-flow as the committer on these GitHub-signed commits.
-          # The verification field below checks the signature separately.
-          web_flow_id = 19864447
           repo = os.environ["GITHUB_REPOSITORY"]
+          owner, name = repo.split("/", 1)
           event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text())
           run = event["workflow_run"]
 
@@ -79,7 +75,6 @@ jobs:
           if not branch.startswith("dependabot/docker/"):
               skip("Only Docker base image updates are eligible.")
 
-          owner = repo.split("/")[0]
           # main is the only merge target. The publishing workflow also runs from main.
           candidates = api("pulls", state="open", head=f"{owner}:{branch}", base="main")
           if len(candidates) != 1:
@@ -95,18 +90,37 @@ jobs:
 
           base = api("branches/main")["commit"]["sha"]
           commit = api(f"commits/{head}")
-          # Dependabot's grouped update is one GitHub-signed commit. Requiring main
-          # as its only parent excludes extra commits and work based on an older main.
+          # Requiring main as the only parent excludes extra commits and work based
+          # on an older main. The author is checked on the exact tested commit.
           if ([parent["sha"] for parent in commit["parents"]] != [base]
-              or (commit["author"] or {}).get("id") != dependabot_id
-              or (commit["committer"] or {}).get("id") != web_flow_id
-              or not commit["commit"]["verification"]["verified"]):
-              skip("The tested commit is not a verified Dependabot update directly on main.")
+              or (commit["author"] or {}).get("id") != dependabot_id):
+              skip("The tested commit is not a Dependabot update directly on main.")
 
           if [(item["filename"], item["status"]) for item in commit["files"]] != [
               ("Dockerfile", "modified")
           ]:
               skip("Only changes to the existing Dockerfile are eligible.")
+
+          # A valid signature can come from a contributor's key. Use GitHub's
+          # documented signing-key flag to verify that GitHub signed the commit.
+          signature_query = """
+          query($owner: String!, $name: String!, $head: GitObjectID!) {
+            repository(owner: $owner, name: $name) {
+              object(oid: $head) {
+                ... on Commit { signature { isValid wasSignedByGitHub } }
+              }
+            }
+          }
+          """
+          signing_result = json.loads(subprocess.check_output([
+              "gh", "api", "graphql", "--raw-field", f"query={signature_query}",
+              "--raw-field", f"owner={owner}", "--raw-field", f"name={name}",
+              "--raw-field", f"head={head}",
+          ]))
+          signed_commit = signing_result["data"]["repository"]["object"] or {}
+          signature = signed_commit.get("signature") or {}
+          if not (signature.get("isValid") and signature.get("wasSignedByGitHub")):
+              skip("The tested commit does not have a verified GitHub signature.")
 
           def dockerfile_at(sha):
               return base64.b64decode(api("contents/Dockerfile", ref=sha)["content"])
