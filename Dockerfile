@@ -12,7 +12,7 @@ RUN --mount=type=cache,target=/gomod-cache --mount=type=cache,target=/go-cache \
    go build -ldflags="-s -w" -o app .
 
 # Runtime-Stage
-FROM alpine:3.22.1
+FROM alpine:3.24.4
 WORKDIR /app
 COPY --from=builder /app/app .
 
