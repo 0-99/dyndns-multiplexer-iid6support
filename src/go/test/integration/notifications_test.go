@@ -93,7 +93,7 @@ func TestNotificationLevels(t *testing.T) {
 				select {
 				case events <- event:
 				default:
-					t.Error("received more events than update requests")
+					t.Error("received more events than expected for startup and updates")
 				}
 				w.WriteHeader(http.StatusNoContent)
 			}))
@@ -109,6 +109,20 @@ func TestNotificationLevels(t *testing.T) {
 				"NOTIFICATION_WEBHOOK_HEADERS=",
 				"NOTIFICATION_WEBHOOK_BODY_TEMPLATE=",
 			})
+
+			if test.level != "error" {
+				event := receiveNotification(t, events)
+				if event.Type != "dyndns.startup" || event.Level != "info" || event.Title == "" ||
+					event.Message == "" || event.Providers == nil || len(event.Providers) != 0 {
+					t.Fatalf("unexpected startup event: %+v", event)
+				}
+			}
+			// Any event caused by these probes would arrive before the update events below.
+			for range 2 {
+				if status, _, body := get(t, client, baseURL+"/health"); status != http.StatusOK || body != "OK\n" {
+					t.Fatalf("health check returned HTTP %d with body %q", status, body)
+				}
+			}
 
 			query := url.Values{
 				"username": {"router"},
@@ -199,6 +213,19 @@ func TestNotificationBodyTemplate(t *testing.T) {
 
 	// This timeout is shorter than the webhook's HTTP timeout so synchronous delivery fails the test.
 	client := &http.Client{Timeout: 3 * time.Second}
+	startup := gotifyMessage{
+		Title:    "DynDNS multiplexer started",
+		Message:  "Ready to receive DynDNS updates.",
+		Priority: 5,
+	}
+	if message := receiveNotification(t, messages); message != startup {
+		t.Errorf("Gotify startup payload = %+v, want %+v", message, startup)
+	}
+	if status, _, body := get(t, client, baseURL+"/health"); status != http.StatusOK || body != "OK\n" {
+		t.Fatalf("health check during startup notification returned HTTP %d with body %q", status, body)
+	}
+	release <- struct{}{}
+
 	target := baseURL + "/update?username=user&passwd=fictional-router-password&domain=dyndns.multiplexer.internal&ipaddr=192.0.2.42&ip6addr=2001:db8:1:2::1&ip6lanprefix=2001:db8:1:2::%2F64"
 	want := gotifyMessage{
 		Title:    "DynDNS update: change confirmed",

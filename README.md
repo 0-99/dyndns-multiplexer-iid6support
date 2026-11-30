@@ -126,15 +126,15 @@ Set `NOTIFICATION_WEBHOOK_URL` to enable notifications. After an authenticated, 
 | `NOTIFICATION_WEBHOOK_HEADERS` | Optional JSON object of HTTP header names and string values. Content-Type defaults to `application/json`. |
 | `NOTIFICATION_WEBHOOK_BODY_TEMPLATE` | Optional Go text template for the JSON request body. When omitted, the webhook sends the complete event as JSON. |
 
-| Level | Update result |
+| Level | Event |
 |-------|---------------|
 | `error` | At least one provider failed, including a partial failure. |
-| `info` | At least one provider confirmed a change (`good`) and every provider succeeded. |
+| `info` | The multiplexer started successfully, or at least one provider confirmed a change (`good`) and every provider succeeded. |
 | `debug` | All providers returned `nochg` or `ok`, so none confirmed a change. |
 
-The configured level also includes every higher level. Each event contains the results of **all** providers. The result comes from the current request, so a repeated failure can produce a new notification on each call.
+The configured level also includes every higher level. A startup event is queued once per process start after the DynDNS configuration loads successfully and the server binds its port. The `/health` endpoint only reports the service status.
 
-The default JSON contains `type` (`dyndns.update`), `level`, `title`, `message`, and `providers`. Each provider result contains a one-based `index`, the configured `domain` when present, the matched DynDNS `status`, and an optional `error` with a short reason such as an HTTP failure. For a successful `good` reply, the result also includes any valid `ipv4` and `ipv6` addresses sent through the provider's placeholders, including IPv6 addresses derived from an IID. The provider's reply confirms that an update changed something but does not identify which address changed. Provider credentials, raw replies, and update URLs are excluded.
+The default JSON contains `type`, `level`, `title`, `message`, and `providers`. Startup events have type `dyndns.startup` and an empty provider list. Update events have type `dyndns.update` and contain results for **all** providers from the current request, so a repeated failure can produce a new notification on each call. Each provider result contains a one-based `index`, the configured `domain` when present, the matched DynDNS `status`, and an optional `error` with a short reason such as an HTTP failure. For a successful `good` reply, the result also includes any valid `ipv4` and `ipv6` addresses sent through the provider's placeholders, including IPv6 addresses derived from an IID. The provider's reply confirms that an update changed something but does not identify which address changed. Provider credentials, raw replies, and update URLs are excluded.
 
 Delivery runs in the background with a bounded in-memory queue and a five-second HTTP timeout. Delivery failures and dropped events are logged. Events are sent on a best-effort basis without application-level retries or persistence. Invalid webhook configuration disables notifications and is logged while the DynDNS endpoints continue to operate.
 
