@@ -143,6 +143,10 @@ func main() {
 	}
 	// Report the bound address so callers can discover an OS-assigned port.
 	log.Printf("app started on %s\n", listener.Addr())
+	// Use the same configuration check as /health and announce readiness after binding the port.
+	if webhook != nil && globalErr == nil {
+		webhook.enqueueStartup()
+	}
 	log.Fatal(http.Serve(listener, nil))
 }
 
@@ -517,7 +521,7 @@ func dyndnsHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set(tracker.HeaderStatus, tracker.FinalStatus)
 	fmt.Fprintln(w, tracker.FinalStatus)
 	if webhook != nil {
-		webhook.enqueue(results)
+		webhook.enqueueUpdate(results)
 	}
 }
 

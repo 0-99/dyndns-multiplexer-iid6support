@@ -118,7 +118,21 @@ func loadNotificationWebhook() (*notificationWebhook, error) {
 	}, nil
 }
 
-func (webhook *notificationWebhook) enqueue(results []notificationProviderResult) {
+func (webhook *notificationWebhook) enqueueStartup() {
+	if slog.LevelInfo < webhook.level {
+		return
+	}
+
+	webhook.enqueue(notificationEvent{
+		Type:      "dyndns.startup",
+		Level:     "info",
+		Title:     "DynDNS multiplexer started",
+		Message:   "Ready to receive DynDNS updates.",
+		Providers: []notificationProviderResult{},
+	})
+}
+
+func (webhook *notificationWebhook) enqueueUpdate(results []notificationProviderResult) {
 	level := slog.LevelDebug
 	for _, result := range results {
 		if result.Error != "" || (result.Status != "good" && result.Status != "nochg" && result.Status != "ok") {
@@ -162,14 +176,17 @@ func (webhook *notificationWebhook) enqueue(results []notificationProviderResult
 		}
 	}
 
-	event := notificationEvent{
+	webhook.enqueue(notificationEvent{
 		Type:      "dyndns.update",
 		Level:     strings.ToLower(level.String()),
 		Title:     title,
 		Message:   message.String(),
 		Providers: results,
-	}
-	// An unavailable webhook must never hold up a router request or grow the queue without bound.
+	})
+}
+
+func (webhook *notificationWebhook) enqueue(event notificationEvent) {
+	// Bound the queue so a slow receiver cannot delay startup or router requests.
 	select {
 	case webhook.events <- event:
 	default:
