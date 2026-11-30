@@ -18,6 +18,9 @@ services:
       USER_PASSWORD: 't0pSecr3t' # mandatory, for example 't0pSecr3t'
       #USER_DOMAIN_NAME: 'dyndns.multiplexer.internal' # optional, default 'dyndns.multiplexer.internal'
       #LOG_VERBOSE: false # optional, default false. Use with caution. Sensitive information may be logged if this is true.
+      # Optional JSON webhook notifications (including a Gotify example in the README).
+      #NOTIFICATION_WEBHOOK_URL: 'https://webhook.example.com/events'
+      #NOTIFICATION_LEVEL: 'info' # default; use 'error' for failures or 'debug' for every valid update
       # query-params based on the definition in https://fritz.com/service/wissensdatenbank/dok/FRITZ-Box-7490/30_Dynamic-DNS-in-FRITZ-Box-einrichten/
       ## username: required. The username to verify environment-variable "USER_NAME"
       ## passwd: required. The user-password to verify environment-variable "USER_PASSWORD"

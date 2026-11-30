@@ -1,12 +1,5 @@
 package main
 
-/*
-To run this code, save it in a file named main.go and execute the following commands:
-	1. go mod init app
-	2. go mod tidy
-	3. go run main.go (or src/go/main.go)
-*/
-
 import (
 	"encoding/json"
 	"fmt"
@@ -101,6 +94,7 @@ func LoadConfigFromEnv() (*Config, error) {
 var (
 	config    *Config
 	globalErr error
+	webhook   *notificationWebhook
 )
 
 func main() {
@@ -125,6 +119,15 @@ func main() {
 
 			log.Printf("Provider[%d]: uri=%s, domain=%s, iid6=%s, delay_ms=%d", i, p.Uri, p.Domain, iid6Parsed, p.DelayMs)
 		}
+	}
+
+	// Optional notification configuration is independent of DynDNS availability.
+	var webhookErr error
+	webhook, webhookErr = loadNotificationWebhook()
+	if webhookErr != nil {
+		log.Printf("Notifications disabled: %v", webhookErr)
+	} else if webhook != nil {
+		go webhook.run()
 	}
 
 	http.HandleFunc("/health", healthEndpoint)
@@ -267,8 +270,8 @@ func NewStatusTracker(ipv4, ipv6 string) *StatusTracker {
 	}
 }
 
-// Checks and updates severity and finalStatus
-func (s *StatusTracker) CheckStatus(result string, exactReturnCodeMatch bool) {
+// CheckStatus updates the router response and returns the matched status for this provider.
+func (s *StatusTracker) CheckStatus(result string, exactReturnCodeMatch bool) string {
 	status := "unknown"
 	sev := s.SeverityMap[status] // fallback
 	if exactReturnCodeMatch {
@@ -303,6 +306,7 @@ func (s *StatusTracker) CheckStatus(result string, exactReturnCodeMatch bool) {
 			s.FinalStatus = status
 		}
 	}
+	return status
 }
 
 // endregion
@@ -386,7 +390,15 @@ func dyndnsHandler(w http.ResponseWriter, r *http.Request) {
 
 	tracker := NewStatusTracker(query.IpAddr, query.Ip6Addr)
 
+	var results []notificationProviderResult
+	recordResult := func(result notificationProviderResult) {
+		if webhook != nil {
+			results = append(results, result)
+		}
+	}
+
 	for i, p := range config.Providers {
+		providerResult := notificationProviderResult{Index: i + 1, Domain: p.Domain}
 		uri := p.Uri
 		uri = strings.ReplaceAll(uri, "<domain>", url.QueryEscape(p.Domain))
 		uri = strings.ReplaceAll(uri, "<ipaddr>", url.QueryEscape(query.IpAddr))
@@ -420,7 +432,9 @@ func dyndnsHandler(w http.ResponseWriter, r *http.Request) {
 		log.Printf("[REQUEST] Index=%d URL=%s\n", i, loggingUri)
 		if lazyError != nil {
 			log.Printf("[ERROR] Index=%d URL=%s Error=%v\n", i, loggingUri, lazyError)
-			tracker.CheckStatus("911", true)
+			providerResult.Status = tracker.CheckStatus("911", true)
+			providerResult.Error = "IPv6 prefix and interface ID overlap"
+			recordResult(providerResult)
 			continue
 		}
 
@@ -440,10 +454,12 @@ func dyndnsHandler(w http.ResponseWriter, r *http.Request) {
 		resp, err := httpClient.Get(uri)
 		if err != nil {
 			log.Printf("[ERROR] Index=%d URL=%s Error=%v\n", i, loggingUri, err)
-			tracker.CheckStatus("911", true)
+			providerResult.Status = tracker.CheckStatus("911", true)
+			providerResult.Error = "provider request failed"
+			recordResult(providerResult)
 			continue
 		}
-		body, _ := io.ReadAll(resp.Body)
+		body, readErr := io.ReadAll(resp.Body)
 		resp.Body.Close()
 
 		if config.LogVerbose {
@@ -484,11 +500,25 @@ func dyndnsHandler(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 
-		tracker.CheckStatus(result, exactReturnCodeMatch)
+		providerResult.Status = tracker.CheckStatus(result, exactReturnCodeMatch)
+		// Report HTTP failures even if the provider returned a recognizable DynDNS code.
+		// The router response still uses the existing DynDNS status aggregation.
+		switch {
+		case resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices:
+			providerResult.Error = fmt.Sprintf("provider returned HTTP %d", resp.StatusCode)
+		case readErr != nil:
+			providerResult.Error = "could not read provider response"
+		case webhook != nil && providerResult.Status == "good":
+			providerResult.setAddresses(p.Uri, query.IpAddr, ip6addr)
+		}
+		recordResult(providerResult)
 	}
 
 	w.Header().Set(tracker.HeaderStatus, tracker.FinalStatus)
 	fmt.Fprintln(w, tracker.FinalStatus)
+	if webhook != nil {
+		webhook.enqueue(results)
+	}
 }
 
 func responseWithError(w http.ResponseWriter, statusCode int, statusText string, infoMessage string) {
