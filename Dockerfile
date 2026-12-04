@@ -9,21 +9,27 @@ COPY ./src/go/ .
 # build
 # Statically linked binary
 RUN --mount=type=cache,target=/gomod-cache --mount=type=cache,target=/go-cache \
-   go build -ldflags="-s -w" -o app .
+   CGO_ENABLED=0 go build -ldflags="-s -w" -o app .
+
+# Keep the app account and Alpine's CA paths available in the empty runtime image.
+RUN addgroup -S app && adduser -S -H app -G app \
+   && mkdir -p /runtime/etc/ssl/certs \
+   && cp /etc/passwd /etc/group /runtime/etc/ \
+   && cp /etc/ssl/certs/ca-certificates.crt /runtime/etc/ssl/certs/ \
+   && ln -s certs/ca-certificates.crt /runtime/etc/ssl/cert.pem
 
 # Runtime-Stage
-FROM alpine:3.24.4
+FROM scratch
 WORKDIR /app
+COPY --from=builder /runtime/ /
 COPY --from=builder /app/app .
 
-# Non-root user
-RUN addgroup -S app && adduser -S app -G app
 USER app
 
 EXPOSE 8080
 
 # Healthcheck, 1 time per day, timeout 10s, start after 30s, 1 retry
 HEALTHCHECK --interval=86400s --timeout=10s --start-period=30s --retries=1 \
-  CMD wget --quiet --tries=1 --spider http://localhost:8080/health || exit 1
+  CMD ["/app/app", "healthcheck", "http://localhost:8080/health"]
 
 ENTRYPOINT ["./app"]

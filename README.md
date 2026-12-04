@@ -114,6 +114,29 @@ Published releases are available as `latest` and by version. Set `image: 0to99/d
 - `USER_DOMAIN_NAME`: Domain for incoming requests (optional, default `dyndns.multiplexer.internal`)
 - `PROVIDERS`: JSON array of [provider configs](#example-provider-configuration)
 - `LOG_VERBOSE`: Enables verbose logging (optional, default: false). *Use with caution. Sensitive information may be logged if this is **true**.*
+- `CA_BUNDLE_CHECK_INTERVAL`: Interval for detecting changes to the CA bundle. Omit it or use `0` to disable checks. Use a Go duration such as `24h` for daily checks or `168h` for weekly checks.
+
+## TLS trust for outgoing requests
+
+The image includes a CA bundle for HTTPS requests to providers and webhook receivers. To use the Docker host's CA bundle, mount its certificate directory read-only into the DynDNS service. The following example uses the standard path on Raspberry Pi OS and Debian:
+
+```yaml
+volumes:
+  - /etc/ssl/certs:/etc/ssl/certs:ro
+```
+
+To restart automatically after a bundle change, add `CA_BUNDLE_CHECK_INTERVAL: '24h'` to the service's `environment` and use `restart: unless-stopped`, as in the Compose example. DynDNS checks `/etc/ssl/certs/ca-certificates.crt`, or the file selected by `SSL_CERT_FILE`. When it detects a changed bundle containing valid PEM certificates, DynDNS lets active HTTP requests finish within its shutdown timeout and exits. Docker starts the same container again, and the new process loads the updated bundle. An unreadable bundle or one without valid certificates is logged and checked again at the next interval. You can also apply a CA update with a manual container restart.
+
+To add a private CA alongside the image's bundle, mount a directory containing its PEM certificate and point `SSL_CERT_DIR` at it:
+
+```yaml
+volumes:
+  - ./custom-cas:/custom-cas:ro
+environment:
+  SSL_CERT_DIR: /custom-cas
+```
+
+Restart the container after changing certificates in this additional directory. The automatic interval checks the bundle file.
 
 ## Webhook notifications
 

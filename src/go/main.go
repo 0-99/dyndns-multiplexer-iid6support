@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -9,7 +10,9 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"os/signal"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -98,6 +101,17 @@ var (
 )
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "healthcheck" {
+		if len(os.Args) != 3 {
+			log.Fatal("usage: app healthcheck URL")
+		}
+		// Probe the running server so /health reads the configuration result from that process.
+		if err := checkHealth(os.Args[2]); err != nil {
+			log.Fatalf("healthcheck failed: %v", err)
+		}
+		return
+	}
+
 	config, globalErr = LoadConfigFromEnv()
 	if globalErr != nil {
 		log.Printf("Config error: %v", globalErr)
@@ -141,18 +155,51 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
+	shutdown, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	startCABundleWatch(shutdown, stop)
+
 	// Report the bound address so callers can discover an OS-assigned port.
 	log.Printf("app started on %s\n", listener.Addr())
 	// Use the same configuration check as /health and announce readiness after binding the port.
 	if webhook != nil && globalErr == nil {
 		webhook.enqueueStartup()
 	}
-	log.Fatal(http.Serve(listener, nil))
+	server := &http.Server{}
+	serveErr := make(chan error, 1)
+	go func() {
+		serveErr <- server.Serve(listener)
+	}()
+	select {
+	case err := <-serveErr:
+		log.Fatal(err)
+	case <-shutdown.Done():
+		// Drain in-flight requests within Docker's default 10-second stop timeout.
+		deadline, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+		defer cancel()
+		if err := server.Shutdown(deadline); err != nil {
+			log.Printf("HTTP shutdown: %v", err)
+		}
+	}
 }
 
 // endregion
 
 // region healthEndpoint
+
+func checkHealth(target string) error {
+	// Give the probe time to report a request timeout before Docker's 10-second limit.
+	client := &http.Client{Timeout: 9 * time.Second}
+	response, err := client.Get(target)
+	if err != nil {
+		return err
+	}
+	defer response.Body.Close()
+	if response.StatusCode != http.StatusOK {
+		return fmt.Errorf("HTTP %s", response.Status)
+	}
+	return nil
+}
 
 func healthEndpoint(w http.ResponseWriter, r *http.Request) {
 	if globalErr == nil {
