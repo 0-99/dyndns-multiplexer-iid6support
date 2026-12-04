@@ -6,8 +6,9 @@ services:
     ##  context: ../
     ##  dockerfile: Dockerfile
     container_name: dyndns-multiplexer
+    # Optional: use the Docker host's CA bundle on hosts with this certificate path.
     #volumes:
-      #no volumes needed
+    #  - /etc/ssl/certs:/etc/ssl/certs:ro
     network_mode: bridge
     ports:
       - "8085:8080"
@@ -18,6 +19,8 @@ services:
       USER_PASSWORD: 't0pSecr3t' # mandatory, for example 't0pSecr3t'
       #USER_DOMAIN_NAME: 'dyndns.multiplexer.internal' # optional, default 'dyndns.multiplexer.internal'
       #LOG_VERBOSE: false # optional, default false. Use with caution. Sensitive information may be logged if this is true.
+      # Optional: restart after changes to the CA bundle. Leave unset or use '0' to disable checks.
+      #CA_BUNDLE_CHECK_INTERVAL: '24h'
       # Optional JSON webhook notifications (including a Gotify example in the README).
       #NOTIFICATION_WEBHOOK_URL: 'https://webhook.example.com/events'
       #NOTIFICATION_LEVEL: 'info' # default; use 'error' for failures or 'debug' for every valid update
