@@ -49,7 +49,7 @@ jobs:
 
       - name: Extract Docker metadata
         id: meta
-        uses: docker/metadata-action@1ec73021df0717d8bef7700a897c064453280439
+        uses: docker/metadata-action@38d2f68abb9955e8b30af2ace5aec695a04d87ba
         with:
           images: ${{ env.DOCKER_IMAGE }}
           # Tag releases as before, including the metadata action's automatic latest tag.
