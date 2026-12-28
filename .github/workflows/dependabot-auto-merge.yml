@@ -10,7 +10,7 @@
 # GitHub enforces branch protection and the exact tested PR SHA at merge time.
 #
 # Keep this workflow and docker-checks.yml protected through review on main.
-# Docker PR checks is the aggregate CI job. The platform matrix is defined in
+# 'PR checks' is the aggregate CI job. The platform matrix is defined in
 # docker-checks.yml and can change without editing this workflow.
 # Passing tests and a verified bot commit do not establish upstream image safety.
 # A merge with GITHUB_TOKEN does not trigger push CI, so dispatch docker.yml on main.
@@ -189,10 +189,10 @@ jobs:
           check_results = subprocess.check_output([
               "gh", "api", "--method", "GET", "--paginate",
               f"repos/{repo}/{checks_path}", "--raw-field", "per_page=100",
-              "--jq", '.jobs[] | select(.name == "Docker PR checks") | .conclusion',
+              "--jq", '.jobs[] | select(.name == "PR checks") | .conclusion',
           ], text=True).splitlines()
           if check_results != ["success"]:
-              skip("The Docker PR checks job must pass.")
+              skip("The 'PR checks' job must pass.")
 
           with Path(os.environ["GITHUB_OUTPUT"]).open("a") as output:
               print(f"number={pr['number']}", f"head={head}", f"base={base}", sep="\n", file=output)
