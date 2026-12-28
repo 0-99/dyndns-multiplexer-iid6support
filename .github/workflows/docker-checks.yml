@@ -118,7 +118,7 @@ jobs:
   pr_checks:
     # Keep this name in sync with dependabot-auto-merge.yml. GitHub waits for
     # every job in the smoke-test matrix, independently of the platform count.
-    name: Docker PR checks
+    name: PR checks
     needs: [go_test, smoke_test]
     if: ${{ always() && github.event_name == 'pull_request' }}
     runs-on: ubuntu-latest
@@ -134,3 +134,16 @@ jobs:
             echo "::error::Expected successful Go and Docker tests (Go: $GO_RESULT, Docker: $SMOKE_RESULT)."
             exit 1
           fi
+
+  # Remove this compatibility check once the old DynDNS ruleset is disabled.
+  legacy_pr_checks:
+    name: Docker PR checks
+    needs: pr_checks
+    if: ${{ always() && github.event_name == 'pull_request' }}
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Require the shared check to pass
+        env:
+          RESULT: ${{ needs.pr_checks.result }}
+        run: test "$RESULT" = success
