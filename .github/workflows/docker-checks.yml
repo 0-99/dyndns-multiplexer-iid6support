@@ -56,6 +56,9 @@ jobs:
         with:
           go-version-file: src/go/go.mod
           cache: false
+      # Exercise the verifier without network access or merge permissions.
+      - name: Check Dependabot update policy
+        run: python3 -m unittest discover -s .github/scripts -v
       - name: Run go vet
         working-directory: src/go
         # Run the default vet checks beyond the subset enabled by go test.
