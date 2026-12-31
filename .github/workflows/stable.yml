@@ -18,7 +18,7 @@
 # - Store the owner's fine-grained token as the STABLE_TAG_TOKEN environment
 #   secret. Grant Contents read/write for this repository only and renew
 #   before expiry. Keep stable tag creation restricted to the owner.
-# - Register a dedicated Ed25519 public key as a Signing Key on the
+# - Register a dedicated SSH public key as a Signing Key on the
 #   owner's GitHub account. Store its unencrypted OpenSSH private key
 #   in the stable environment secret STABLE_TAG_SIGNING_KEY. Never reuse
 #   a personal SSH login key. Only the signing step receives this secret.
