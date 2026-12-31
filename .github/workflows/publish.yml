@@ -135,7 +135,7 @@ jobs:
       # the Git tag must identify the image actually published above.
       # Keep this movable pointer outside the stable tag ruleset. A Git tag
       # change alone cannot publish an image; the next successful Edge
-      # deployment restores the pointer without a long-lived deploy key.
+      # deployment restores the pointer.
       - name: Update the Edge Git tag
         if: inputs.channel == 'edge' && steps.current.outputs.tag == 'edge'
         working-directory: revision
