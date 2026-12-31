@@ -1,5 +1,5 @@
 name: Publish tested image
-# All mutable registry tags and GitHub Releases share one publication queue.
+# All mutable registry tags, the Edge Git tag and GitHub Releases share one publication queue.
 on:
   workflow_call:
     inputs:
@@ -12,8 +12,8 @@ on:
       DOCKER_PASSWORD:
         required: true
 
-# The caller grants read-only repository access for Edge, contents: write
-# for Stable, and attestation/OIDC access for either channel.
+# Both channels need contents: write for the Edge Git tag or stable release,
+# and attestation/OIDC access for the image provenance.
 
 env:
   DOCKER_IMAGE: docker.io/0to99/dyndns-multiplexer-iid6support
@@ -130,6 +130,20 @@ jobs:
             actual=$(docker buildx imagetools inspect "$DOCKER_IMAGE:latest" --format '{{json .Manifest}}' | jq -r '.digest')
             test "$actual" = "$DIGEST"
           fi
+      # Move the lightweight Git tag only after the Edge digest was promoted
+      # and verified. Do not follow main if it has advanced in the meantime:
+      # the Git tag must identify the image actually published above.
+      - name: Update the Edge Git tag
+        if: inputs.channel == 'edge' && steps.current.outputs.tag == 'edge'
+        working-directory: revision
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git -c credential.helper= -c 'credential.helper=!gh auth git-credential' \
+            push --force origin "$GITHUB_SHA:refs/tags/edge"
+          gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/edge" |
+            jq -e --arg sha "$GITHUB_SHA" '.object.type == "commit" and .object.sha == $sha'
       - name: Publish stable GitHub Release
         if: inputs.channel == 'stable' && steps.current.outputs.tag != ''
         env:
