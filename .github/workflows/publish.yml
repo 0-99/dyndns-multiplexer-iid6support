@@ -133,6 +133,9 @@ jobs:
       # Move the lightweight Git tag only after the Edge digest was promoted
       # and verified. Do not follow main if it has advanced in the meantime:
       # the Git tag must identify the image actually published above.
+      # Keep this movable pointer outside the stable tag ruleset. A Git tag
+      # change alone cannot publish an image; the next successful Edge
+      # deployment restores the pointer without a long-lived deploy key.
       - name: Update the Edge Git tag
         if: inputs.channel == 'edge' && steps.current.outputs.tag == 'edge'
         working-directory: revision
