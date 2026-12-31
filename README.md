@@ -105,7 +105,21 @@ Note that in Docker-Compose you need to escape the dollar sign `$` with a second
 ## Example docker-compose
 See [examples/docker-compose.yml](examples/docker-compose.yml) for a full configuration example.
 
+Published images and their tags are available on [Docker Hub](https://hub.docker.com/r/0to99/dyndns-multiplexer-iid6support).
+
 Published releases are available as `latest` and by version. Set `image: 0to99/dyndns-multiplexer-iid6support:edge` in your Compose file to try the most recent `main` build that passed the Go and Docker smoke tests. The `edge` tag moves as new builds pass.
+
+### Verify image provenance (optional)
+
+The publishing workflow generates build attestations for Docker images. For images with an attestation, you can verify their integrity and provenance using the [GitHub CLI](https://cli.github.com/manual/gh_attestation_verify). After authenticating with GitHub and Docker Hub, run:
+
+```bash
+gh attestation verify oci://docker.io/0to99/dyndns-multiplexer-iid6support:edge \
+  --repo 0-99/dyndns-multiplexer-iid6support \
+  --signer-repo 0-99/dyndns-multiplexer-iid6support
+```
+
+Replace `:edge` with another attested tag or `@sha256:<digest>` to verify a specific immutable image. Older images may not have an attestation. This check is optional and is not required for installation.
 
 ## Environment Variables
 - `DYNDNS_LISTEN_ADDR`: HTTP listen address (optional, default `:8080`). Use `127.0.0.1:0` to bind to loopback on an OS-assigned port.
