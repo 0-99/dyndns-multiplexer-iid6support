@@ -119,7 +119,7 @@ gh attestation verify oci://docker.io/0to99/dyndns-multiplexer-iid6support:edge 
   --signer-repo 0-99/dyndns-multiplexer-iid6support
 ```
 
-Replace `:edge` with another attested tag or `@sha256:<digest>` to verify a specific immutable image. Older images may not have an attestation. This check is optional and is not required for installation.
+Replace `:edge` with another attested tag or `@sha256:<digest>` to verify a specific immutable image. Verification succeeds only if a matching attestation exists for the selected image digest. This check is optional and is not required for installation.
 
 ## Environment Variables
 - `DYNDNS_LISTEN_ADDR`: HTTP listen address (optional, default `:8080`). Use `127.0.0.1:0` to bind to loopback on an OS-assigned port.
