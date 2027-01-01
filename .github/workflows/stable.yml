@@ -1,7 +1,7 @@
 # Run from Actions on main. Leave the SHA blank to use main at dispatch.
 # For an earlier main revision, enter its full commit SHA. The selected
 # revision must contain the guarded tag-push Docker release workflow.
-# For a squash merge, use the resulting commit on main. The owner can also
+# For a squash merge, use the resulting commit on main. An authorized tag creator can also
 # push a stable tag directly. Both paths trigger the stable release workflow from
 # the tagged revision, so review that workflow before tagging older commits.
 #
@@ -13,11 +13,11 @@
 # Maintainer setup
 # - Configure an environment named stable restricted to the main branch only.
 # - Protect stable version tags against updates/deletions and unauthorized
-#   creation using a repository tag ruleset. The direct-tag alternative is
-#   for owner-created tags on reviewed main history after this change.
+#   creation using a repository tag ruleset. Direct tags must target reviewed
+#   main history after this change.
 # - Store the owner's fine-grained token as the STABLE_TAG_TOKEN environment
 #   secret. Grant Contents read/write for this repository only and renew
-#   before expiry. Keep stable tag creation restricted to the owner.
+#   before expiry. Manage direct tag creation permissions in the tag ruleset.
 # - Register a dedicated SSH public key as a Signing Key on the
 #   owner's GitHub account. Store its unencrypted OpenSSH private key
 #   in the stable environment secret STABLE_TAG_SIGNING_KEY. Never reuse

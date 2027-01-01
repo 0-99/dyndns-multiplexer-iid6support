@@ -38,7 +38,7 @@ class Versions(unittest.TestCase):
 class Publication(unittest.TestCase):
     @contextmanager
     def policy(self, *, main=SHA, target=SHA, comparison="ahead",
-               merge_base=SHA, reserved=TAG, previous="v1.2.0", owner=True):
+               merge_base=SHA, reserved=TAG, previous="v1.2.0"):
         def api(path):
             if path == "git/ref/heads/main":
                 return {"object": {"sha": main}}
@@ -48,8 +48,7 @@ class Publication(unittest.TestCase):
 
         with (patch.object(guard, "github_api", side_effect=api),
               patch.object(guard, "tag_object", return_value=({"type": "commit", "sha": target}, None)),
-              patch.object(guard, "history", return_value=(reserved, previous)),
-              patch.object(guard, "owner_event", return_value=owner)):
+              patch.object(guard, "history", return_value=(reserved, previous))):
             yield
 
     def stable(self):
@@ -63,14 +62,13 @@ class Publication(unittest.TestCase):
         with self.policy(main=HEAD):
             self.assertIsNone(guard.publication("edge", SHA, "refs/heads/main"))
 
-    def test_owner_can_publish_ancestor(self):
+    def test_can_publish_ancestor(self):
         with self.policy(main=HEAD):
             self.assertEqual(self.stable(), (TAG, "v1.2.0"))
 
-    def test_stable_rejects_moved_tags_unauthorized_items_and_old_versions(self):
+    def test_stable_rejects_moved_tags_diverged_history_and_old_versions(self):
         for overrides in (
             {"target": HEAD},
-            {"owner": False},
             {"main": HEAD, "comparison": "diverged"},
             {"main": HEAD, "merge_base": HEAD},
             {"reserved": "v1.4.0"},

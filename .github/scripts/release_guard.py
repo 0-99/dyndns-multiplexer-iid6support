@@ -66,10 +66,6 @@ def tag_object(tag):
     return obj, None
 
 
-def owner_event():
-    return (os.environ["GITHUB_ACTOR_ID"] == os.environ["OWNER_ID"]
-            and os.environ["GITHUB_TRIGGERING_ACTOR"] == os.environ["GITHUB_REPOSITORY_OWNER"])
-
 
 def prepare_tag(increment, selected, head):
     sha = (selected or head).lower()
@@ -104,8 +100,6 @@ def publication(channel, sha, ref):
     tag = ref.removeprefix("refs/tags/")
     if not STABLE.fullmatch(tag):
         raise ValueError("Stable publication requires vMAJOR.MINOR.PATCH")
-    if not owner_event():
-        raise ValueError("Only the repository owner can publish a stable release")
     target, _ = tag_object(tag)
     if target["type"] != "commit" or target["sha"] != sha:
         raise ValueError("Release tag does not point to the tested commit")
@@ -131,8 +125,6 @@ def output(**values):
 
 if __name__ == "__main__":
     if sys.argv[1:] == ["--prepare-tag"]:
-        if not owner_event():
-            raise ValueError("Only the repository owner can create a stable tag")
         tag, sha = prepare_tag(os.environ["INCREMENT"], os.environ["COMMIT"], os.environ["GITHUB_SHA"])
         output(tag=tag, sha=sha)
     elif len(sys.argv) == 2 and sys.argv[1] in ("edge", "stable"):
