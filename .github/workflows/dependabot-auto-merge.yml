@@ -11,7 +11,7 @@
 #
 # Keep both workflows and the verifier protected through review on main.
 # 'PR checks' is the aggregate CI job. The platform matrix is defined in
-# docker-checks.yml and can change without editing this workflow.
+# checks.yml and can change without editing this workflow.
 # Passing tests and a verified bot commit do not establish upstream image safety.
 # A merge with GITHUB_TOKEN does not trigger push CI, so dispatch docker.yml on main.
 #
