@@ -6,6 +6,10 @@ on:
       channel:
         required: true
         type: string
+    secrets:
+      # Explicit caller mapping allows GitHub to resolve the environment secret.
+      DOCKER_PASSWORD:
+        required: true
 
 # Both channels need contents: write for the Edge Git tag or stable release,
 # and attestation/OIDC access for the image provenance.

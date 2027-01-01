@@ -56,3 +56,5 @@ jobs:
     uses: ./.github/workflows/publish.yml
     with:
       channel: stable
+    secrets:
+      DOCKER_PASSWORD: ${{ secrets.DOCKER_PASSWORD }}
