@@ -5,8 +5,7 @@
 # push a stable tag directly. Both paths trigger the stable release workflow from
 # the tagged revision, so review that workflow before tagging older commits.
 #
-# The first increment starts at 0.0.0. Choose minor for v0.1.0.
-# Later runs increment the highest reserved or published stable version.
+# Increment the highest reserved or published stable version.
 # Existing prerelease tags and draft releases do not reserve stable versions.
 # Follow Stable release on the new tag for checks and publication.
 #
