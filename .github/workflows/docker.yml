@@ -54,3 +54,5 @@ jobs:
     uses: ./.github/workflows/publish.yml
     with:
       channel: edge
+    secrets:
+      DOCKER_PASSWORD: ${{ secrets.DOCKER_PASSWORD }}
