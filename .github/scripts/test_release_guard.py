@@ -1,6 +1,10 @@
 """Exercise release policy without GitHub or Docker credentials."""
 
 from contextlib import contextmanager
+import json
+from pathlib import Path
+import runpy
+import tempfile
 import unittest
 from unittest.mock import patch
 
@@ -35,10 +39,34 @@ class Versions(unittest.TestCase):
             self.assertEqual(guard.history(), ("v1.3.0", "v1.2.0"))
 
 
+class PrepareTagCLI(unittest.TestCase):
+    def test_prepare_tag_uses_workflow_environment_without_owner_id(self):
+        def command(args, **kwargs):
+            if args[:2] == ["git", "cat-file"]:
+                return "commit\n"
+            if args[-1].endswith("tags?per_page=100"):
+                return json.dumps([[{"name": "v1.2.0"}]])
+            if args[-1].endswith("releases?per_page=100"):
+                return json.dumps([[]])
+            raise AssertionError(f"Unexpected command: {args}")
+
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / "output"
+            env = {"INCREMENT": "patch", "COMMIT": "", "GITHUB_SHA": SHA,
+                   "GITHUB_REPOSITORY": REPO, "GITHUB_OUTPUT": str(output),
+                   "GITHUB_ACTOR_ID": OWNER, "GITHUB_TRIGGERING_ACTOR": "0-99",
+                   "GITHUB_REPOSITORY_OWNER": "0-99"}
+            with (patch.dict("os.environ", env, clear=True),
+                  patch("sys.argv", [guard.__file__, "--prepare-tag"]),
+                  patch("subprocess.check_output", side_effect=command),
+                  patch("subprocess.run")):
+                runpy.run_path(guard.__file__, run_name="__main__")
+            self.assertEqual(output.read_text(), f"tag=v1.2.1\nsha={SHA}\n")
+
 class Publication(unittest.TestCase):
     @contextmanager
     def policy(self, *, main=SHA, target=SHA, comparison="ahead",
-               merge_base=SHA, reserved=TAG, previous="v1.2.0", owner=True):
+               merge_base=SHA, reserved=TAG, previous="v1.2.0"):
         def api(path):
             if path == "git/ref/heads/main":
                 return {"object": {"sha": main}}
@@ -48,8 +76,7 @@ class Publication(unittest.TestCase):
 
         with (patch.object(guard, "github_api", side_effect=api),
               patch.object(guard, "tag_object", return_value=({"type": "commit", "sha": target}, None)),
-              patch.object(guard, "history", return_value=(reserved, previous)),
-              patch.object(guard, "owner_event", return_value=owner)):
+              patch.object(guard, "history", return_value=(reserved, previous))):
             yield
 
     def stable(self):
@@ -63,14 +90,13 @@ class Publication(unittest.TestCase):
         with self.policy(main=HEAD):
             self.assertIsNone(guard.publication("edge", SHA, "refs/heads/main"))
 
-    def test_owner_can_publish_ancestor(self):
+    def test_can_publish_ancestor(self):
         with self.policy(main=HEAD):
             self.assertEqual(self.stable(), (TAG, "v1.2.0"))
 
-    def test_stable_rejects_moved_tags_unauthorized_items_and_old_versions(self):
+    def test_stable_rejects_moved_tags_diverged_history_and_old_versions(self):
         for overrides in (
             {"target": HEAD},
-            {"owner": False},
             {"main": HEAD, "comparison": "diverged"},
             {"main": HEAD, "merge_base": HEAD},
             {"reserved": "v1.4.0"},

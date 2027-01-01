@@ -1,6 +1,6 @@
 name: Stable release
 
-# The owner may push a stable tag directly, or use stable.yml. In both paths
+# Stable tag creation is controlled by the tag ruleset or stable.yml. In both paths
 # GitHub publishes only after the tested image has been built and attested.
 on:
   push:
@@ -25,10 +25,9 @@ jobs:
           ref: refs/heads/main
           persist-credentials: false
           sparse-checkout: .github/scripts
-      - name: Require an owner-created, increasing stable tag in main history
+      - name: Require an increasing stable tag in main history
         env:
           GH_TOKEN: ${{ github.token }}
-          OWNER_ID: ${{ github.repository_owner_id }}
         run: python3 -I .github/scripts/release_guard.py stable
       - id: run
         name: Verify the manual release gate for the exact tag and SHA
